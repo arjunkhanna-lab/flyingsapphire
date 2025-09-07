@@ -1,0 +1,167 @@
+import React, { useState } from "react";
+
+const PRODUCTS = [
+  { id: "fs-001", name: "Sapphire Breeze Jacket", price_cents: 12900, currency: "eur", description: "Lightweight statement jacket for men and women with a sapphire-blue finish.", image: "https://images.unsplash.com/photo-1520975913764-6c7b9b6b1f32?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder" },
+  { id: "fs-002", name: "Azure Silk Scarf", price_cents: 4500, currency: "eur", description: "Elegant silk scarf with hand-printed motif, unisex design.", image: "https://images.unsplash.com/photo-1541099649105-f69ad21f3246?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder" },
+  { id: "fs-003", name: "Midnight Denim Jeans", price_cents: 8900, currency: "eur", description: "Premium slim-fit denim jeans suitable for men and women.", image: "https://images.unsplash.com/photo-1541099649105-f69ad21f3246?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder" },
+  { id: "fs-004", name: "Emerald Knit Sweater", price_cents: 7500, currency: "eur", description: "Cozy unisex knit sweater in rich emerald tone, perfect for layering.", image: "https://images.unsplash.com/photo-1602810310212-33f2db06e5c2?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder" },
+  { id: "fs-005", name: "Crimson Wrap Dress", price_cents: 9900, currency: "eur", description: "Elegant wrap dress for women, flattering fit with soft fabric.", image: "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder" },
+  { id: "fs-006", name: "Navy Chinos", price_cents: 6500, currency: "eur", description: "Classic slim-fit chinos for men and women, versatile for casual or office wear.", image: "https://images.unsplash.com/photo-1618354696961-6e3a029fd5c1?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder" },
+  { id: "fs-007", name: "Golden Satin Blouse", price_cents: 5500, currency: "eur", description: "Chic satin blouse for women, ideal for day-to-night styling.", image: "https://images.unsplash.com/photo-1618354696961-6e3a029fd5c1?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder" },
+  { id: "fs-008", name: "Charcoal Hoodie", price_cents: 6000, currency: "eur", description: "Comfortable unisex hoodie made from soft cotton, casual everyday wear.", image: "https://images.unsplash.com/photo-1581091215367-3f0b0b06a8f1?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder" },
+  { id: "fs-009", name: "Blush Pleated Skirt", price_cents: 5000, currency: "eur", description: "Feminine pleated skirt, versatile for casual or formal occasions.", image: "https://images.unsplash.com/photo-1593032465170-c65c9e316e20?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder" }
+];
+
+function formatMoney(cents, currency = "eur") {
+  const amount = cents / 100;
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency: currency.toUpperCase() }).format(amount);
+}
+
+export default function FlyingSapphireStore() {
+  const [cart, setCart] = useState({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  function addToCart(product, qty = 1) {
+    setCart(prev => {
+      const existing = prev[product.id] ?? { ...product, qty: 0 };
+      return { ...prev, [product.id]: { ...existing, qty: existing.qty + qty } };
+    });
+  }
+
+  function removeFromCart(productId) {
+    setCart(prev => {
+      const copy = { ...prev };
+      delete copy[productId];
+      return copy;
+    });
+  }
+
+  function updateQty(productId, qty) {
+    if (qty <= 0) return removeFromCart(productId);
+    setCart(prev => ({ ...prev, [productId]: { ...prev[productId], qty } }));
+  }
+
+  const cartItems = Object.values(cart);
+  const subtotalCents = cartItems.reduce((s, it) => s + it.price_cents * it.qty, 0);
+  const shippingCents = subtotalCents >= 10000 ? 0 : (subtotalCents > 0 ? 500 : 0);
+  const totalCents = subtotalCents + shippingCents;
+
+  async function handleCheckout() {
+    if (cartItems.length === 0) {
+      setError("Your cart is empty.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+
+    try {
+      const line_items = cartItems.map(item => ({
+        price_data: {
+          currency: item.currency || "eur",
+          product_data: { name: item.name },
+          unit_amount: item.price_cents
+        },
+        quantity: item.qty
+      }));
+
+      const res = await fetch("/api/create-checkout-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ line_items, success_url: window.location.href + "?success=1", cancel_url: window.location.href + "?canceled=1" })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Failed to create checkout session");
+
+      window.location = data.url;
+    } catch (e) {
+      console.error(e);
+      setError(e.message || "Checkout failed");
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900 p-6 md:p-12">
+      <header className="max-w-6xl mx-auto mb-10 flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl md:text-4xl font-extrabold">FlyingSapphire</h1>
+          <p className="text-sm text-gray-600">Curated, sustainable fashion — shipped worldwide</p>
+        </div>
+        <div className="flex items-center gap-4">
+          <button className="px-4 py-2 bg-white rounded-lg shadow text-sm">Sign in</button>
+          <button className="px-4 py-2 bg-blue-600 text-white rounded-lg shadow text-sm">Cart ({cartItems.reduce((a,b)=>a+b.qty,0)})</button>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8">
+        <section className="md:col-span-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {PRODUCTS.map(p => (
+              <article key={p.id} className="bg-white rounded-2xl shadow p-4 flex flex-col">
+                <img src={p.image} alt={p.name} className="w-full h-48 object-cover rounded-lg mb-4" />
+                <h2 className="font-semibold text-lg">{p.name}</h2>
+                <p className="text-sm text-gray-600 mb-4">{p.description}</p>
+                <div className="mt-auto flex items-center justify-between">
+                  <div className="text-lg font-bold">{formatMoney(p.price_cents, p.currency)}</div>
+                  <div className="flex gap-2">
+                    <button onClick={() => addToCart(p, 1)} className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm">Add</button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <aside className="md:col-span-1">
+          <div className="sticky top-6 bg-white rounded-2xl shadow p-6">
+            <h3 className="text-lg font-semibold mb-4">Your Cart</h3>
+
+            {cartItems.length === 0 ? (
+              <p className="text-sm text-gray-500">Your cart is empty — add items to begin.</p>
+            ) : (
+              <div className="space-y-4">
+                {cartItems.map(item => (
+                  <div key={item.id} className="flex items-start gap-3">
+                    <img src={item.image} alt="" className="w-16 h-16 object-cover rounded" />
+                    <div className="flex-1">
+                      <div className="flex justify-between items-center">
+                        <div>
+                          <div className="font-medium">{item.name}</div>
+                          <div className="text-sm text-gray-500">{formatMoney(item.price_cents, item.currency)}</div>
+                        </div>
+                        <div className="text-sm">{formatMoney(item.price_cents * item.qty, item.currency)}</div>
+                      </div>
+
+                      <div className="mt-2 flex items-center gap-2">
+                        <button aria-label="decrease" onClick={() => updateQty(item.id, item.qty - 1)} className="px-2 py-1 border rounded">-</button>
+                        <div className="px-2">{item.qty}</div>
+                        <button aria-label="increase" onClick={() => updateQty(item.id, item.qty + 1)} className="px-2 py-1 border rounded">+</button>
+                        <button onClick={() => removeFromCart(item.id)} className="ml-auto text-sm text-red-600">Remove</button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                <div className="border-t pt-4">
+                  <div className="flex justify-between text-sm text-gray-600 mb-2"><span>Subtotal</span><span>{formatMoney(subtotalCents)}</span></div>
+                  <div className="flex justify-between text-sm text-gray-600 mb-2"><span>Shipping</span><span>{shippingCents === 0 ? 'Free' : formatMoney(shippingCents)}</span></div>
+                  <div className="flex justify-between font-semibold text-lg mt-2"><span>Total</span><span>{formatMoney(totalCents)}</span></div>
+
+                  {error && <div className="mt-2 text-sm text-red-600">{error}</div>}
+
+                  <button onClick={handleCheckout} disabled={loading} className="w-full mt-4 py-3 rounded-lg bg-emerald-600 text-white font-medium">{loading ? 'Redirecting...' : 'Checkout with Stripe'}</button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-4 text-xs text-gray-500">Payments powered by Stripe. Secure checkout.</div>
+        </aside>
+      </main>
+
+      <footer className="max-w-6xl mx-auto mt-12 text-center text-gray-500 text-sm">© {new Date().getFullYear()} FlyingSapphire — Crafted with care.</footer>
+    </div>
+  );
+}
